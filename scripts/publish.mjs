@@ -1,11 +1,10 @@
-import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collectFilesRecursively, readDeployConfig, uploadFileViaFtp } from './ftp-upload.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const deployConfigPath = path.join(repoRoot, '.vscode', 'sftp.json');
 const distDir = path.join(repoRoot, 'dist');
 const backendTarget = process.env.DOOKY_BACKEND_DIR || '\\\\JEFFERSHIZZLE-D\\Dotcoms E\\dookydetective\\backend';
 
@@ -16,7 +15,6 @@ const backendCopies = [
   '.gitignore',
   'DOOKY_WORKFLOW.md',
   'README.md',
-  'dist',
   'dooky-book.png',
   'dookydetective.code-workspace',
   'favicon.svg',
@@ -33,7 +31,6 @@ const backendCopies = [
 ];
 
 const replaceBeforeCopy = [
-  'dist',
   'public',
   'scripts',
   'src',
@@ -77,43 +74,6 @@ function runBuild() {
   }
 }
 
-function ensureDeployConfig() {
-  const deployConfig = readDeployConfig(deployConfigPath);
-  if (!deployConfig) {
-    throw new Error('No FTP deploy config found. Set uploadHost, username, password, and remotePath in .vscode/sftp.json.');
-  }
-
-  if (deployConfig.protocol !== 'ftp') {
-    throw new Error(`Unsupported protocol "${deployConfig.protocol}" in deploy config. Only ftp is supported.`);
-  }
-
-  return deployConfig;
-}
-
-function publishDist(deployConfig) {
-  if (!existsSync(distDir)) {
-    throw new Error(`Missing dist directory: ${distDir}. Build the app first.`);
-  }
-
-  const files = collectFilesRecursively(distDir);
-  if (files.length === 0) {
-    console.warn(`No files found in ${distDir}.`);
-    return;
-  }
-
-  if (deployConfig.uploadHost === deployConfig.host) {
-    console.warn('Using the public host as the FTP upload host. If Cloudflare is proxying that domain, uploads can fail.');
-    console.warn('For the most reliable setup, point "uploadHost" at a DNS-only origin hostname such as ftp.<domain> or origin.<domain>.');
-  }
-
-  console.log(`Uploading ${files.length} file(s) from dist/ ...`);
-  for (const file of files) {
-    uploadFileViaFtp(deployConfig, file.absolutePath, file.relativePath);
-  }
-
-  console.log('Publish complete.');
-}
-
 function copyIfPresent(sourcePath, targetPath) {
   if (!existsSync(sourcePath)) {
     return;
@@ -122,12 +82,39 @@ function copyIfPresent(sourcePath, targetPath) {
   cpSync(sourcePath, targetPath, { recursive: true, force: true, dereference: true });
 }
 
+function publishSite(indexFile) {
+  const targetDist = path.join(backendTarget, 'dist');
+  mkdirSync(targetDist, { recursive: true });
+
+  // Keep earlier bundles available for pages that were opened before this publish.
+  for (const name of readdirSync(distDir)) {
+    if (name === 'index.html') continue;
+    copyIfPresent(path.join(distDir, name), path.join(targetDist, name));
+  }
+
+  // Switch the live HTML only after the new assets have arrived.
+  const stagedIndex = path.join(targetDist, `.index-${randomUUID()}.html`);
+  try {
+    copyFileSync(indexFile, stagedIndex);
+    renameSync(stagedIndex, path.join(targetDist, 'index.html'));
+  } finally {
+    rmSync(stagedIndex, { force: true });
+  }
+}
+
 function syncBackendSource() {
   mkdirSync(backendTarget, { recursive: true });
+  const resolvedTarget = realpathSync(backendTarget);
+  if (!path.relative(realpathSync(repoRoot), resolvedTarget)) {
+    throw new Error('The publish destination must be separate from the source repository.');
+  }
 
   for (const relativePath of replaceBeforeCopy) {
-    const targetPath = path.join(backendTarget, relativePath);
+    const targetPath = path.join(resolvedTarget, relativePath);
     if (existsSync(targetPath)) {
+      if (path.relative(resolvedTarget, realpathSync(targetPath)) !== relativePath) {
+        throw new Error(`Refusing to replace a linked deployment directory: ${targetPath}`);
+      }
       rmSync(targetPath, { recursive: true, force: true });
     }
   }
@@ -148,11 +135,15 @@ function main() {
     runBuild();
   }
 
-  const deployConfig = ensureDeployConfig();
-  publishDist(deployConfig);
+  const indexFile = path.join(distDir, 'index.html');
+  if (!statSync(indexFile, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error(`Missing ${indexFile}. Build Dooky Detective first.`);
+  }
 
   console.log(`Syncing Dooky Detective backend source to ${backendTarget}...`);
   syncBackendSource();
+  console.log('Publishing the gallery to the home server...');
+  publishSite(indexFile);
 
   console.log('Dooky Detective publish complete.');
 }

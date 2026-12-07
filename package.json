@@ -14,7 +14,8 @@
     "version:minor": "npm version minor --no-git-tag-version && node ..\\jeffersonwm\\scripts\\finish-stamp.mjs --label \"version:minor\"",
     "version:major": "npm version major --no-git-tag-version && node ..\\jeffersonwm\\scripts\\finish-stamp.mjs --label \"version:major\"",
     "lint": "tsc --noEmit && node ..\\jeffersonwm\\scripts\\finish-stamp.mjs --label \"lint\"",
-    "publish": "node scripts/publish.mjs && node ..\\jeffersonwm\\scripts\\finish-stamp.mjs --label \"publish\"",
+    "publish": "node scripts/publish.mjs",
+    "postpublish": "node ..\\jeffersonwm\\scripts\\finish-stamp.mjs --label \"publish\"",
     "upload:media": "node scripts/upload-media.mjs && node ..\\jeffersonwm\\scripts\\finish-stamp.mjs --label \"upload:media\"",
     "optimize:videos": "powershell -ExecutionPolicy Bypass -File scripts/optimize-videos.ps1 && node ..\\jeffersonwm\\scripts\\finish-stamp.mjs --label \"optimize:videos\""
   },

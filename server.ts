@@ -15,6 +15,8 @@ const app = express();
 
 const PORT = Number(process.env.PORT || 8020);
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || 'https://api.dookydetective.com').replace(/\/$/, '');
+const SITE_ROOT = path.join(__dirname, 'dist');
+const SITE_HOSTS = new Set(['dookydetective.com', 'www.dookydetective.com']);
 // MEDIA_BASE_URL controls where actual media files (videos, photos, posters) are served from.
 // Set this to your ASO host to deliver large binary files from the fast shared hosting server
 // instead of routing through the Cloudflare tunnel. Defaults to PUBLIC_BASE_URL (backward compat).
@@ -364,6 +366,31 @@ app.get('/api/images', async (_req, res) => {
   } catch (error) {
     res.status(500).json({ error: error instanceof Error ? error.message : 'Failed to load images' });
   }
+});
+
+const site = express.Router();
+site.use('/assets', express.static(path.join(SITE_ROOT, 'assets')));
+// Preserve the legacy endpoint's empty catalog response from the previous host.
+site.get('/get_images.php', (_req, res) => {
+  res.set('Access-Control-Allow-Origin', '*').json([]);
+});
+site.get(['/favicon.svg', '/bookmark-preview.png', '/analytics-consent.js'], (req, res) => {
+  res.sendFile(req.path.slice(1), { root: SITE_ROOT });
+});
+site.get('*', (req, res, next) => {
+  if (path.extname(req.path) || /^\/(?:api|assets|photos|videos|posters|images)(?:\/|$)/.test(req.path)) {
+    next();
+    return;
+  }
+  res.sendFile('index.html', { root: SITE_ROOT, maxAge: 0 });
+});
+
+app.use((req, res, next) => {
+  if (SITE_HOSTS.has(req.hostname.toLowerCase())) {
+    site(req, res, next);
+    return;
+  }
+  next();
 });
 
 app.get('/', (_req, res) => {

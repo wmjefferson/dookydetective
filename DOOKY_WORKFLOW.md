@@ -8,7 +8,7 @@ This project now has two distinct operating modes:
 The important idea is:
 
 - the local repo is the source of truth
-- the home server and ASO are deployment targets
+- the home server is the production deployment target
 
 ## 1. Local Development
 
@@ -67,7 +67,8 @@ Use this mode when you are:
 
 Frontend host:
 
-- `dookydetective.com` on ASO
+- `dookydetective.com` and `www.dookydetective.com` through the Dooky Cloudflare tunnel
+- frontend build served from `E:\dookydetective\backend\dist`
 
 Backend host:
 
@@ -90,8 +91,10 @@ npm run publish
 This command:
 
 - builds the frontend
-- uploads the contents of `dist\` to the ASO web root for `dookydetective.com`
+- copies frontend assets to the home server, then switches the served `index.html`
 - syncs backend source files to the home-server backend folder
+
+Photos, posters, and videos live in `E:\images\dookydetective`. Adding media there does not require a publish.
 
 If `dist\` is already fresh, use:
 
@@ -126,7 +129,7 @@ Live API depends on:
 
 - backend running on port `8020`
 - Cloudflare tunnel `api-dookydetective`
-- DNS for `api.dookydetective.com`
+- DNS and tunnel routes for `dookydetective.com`, `www.dookydetective.com`, and `api.dookydetective.com`
 
 ## 3. Which Process Am I Following?
 
@@ -151,8 +154,7 @@ Follow:
 You usually need:
 
 - local repo
-- ASO for frontend upload
-- home server for backend update
+- the home server for frontend and backend updates
 - Cloudflare only if tunnel/API setup changed
 
 ## 4. Quick Decision Guide
@@ -167,11 +169,11 @@ Use local development.
 
 ### I want the live site to show my frontend changes
 
-Build locally, then upload `dist\` to ASO.
+Run `npm run publish` from the local repository.
 
 ### I changed backend code and want the live API updated
 
-Push to GitHub, then pull/restart the backend on the home server.
+Run `npm run publish`, then restart the backend on the home server.
 
 ### I only changed image folders on the home server
 
@@ -189,4 +191,4 @@ The source of truth for live production images is:
 
 The source of truth for the live frontend build output is:
 
-- local `dist\` before upload to ASO
+- local `dist\` before publishing to the home server
